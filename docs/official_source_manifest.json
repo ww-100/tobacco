@@ -1,0 +1,14 @@
+{
+  "repository": "https://github.com/wadx2019/qvpo",
+  "commit": "7f9d9b31274014f6c6d409371874e79733bee26e",
+  "sha256": {
+    "agent/qvpo.py": "311c6e333e2ad1ab748f5b6b481b97db68a44a1a645341d4844656687cfc805f",
+    "agent/diffusion.py": "770ee9946370e2860f1f26d87308b6286404e66466fac75c3fba95a5c93063b5",
+    "agent/model.py": "df2e856f7629d503bf7219900079591085eaed57d93dab3e5376a7cb22a473b5",
+    "agent/q_transform.py": "5c7ae0447789f884b7e4a0bbc75c2bf0fbb8ecf7ac5c73783bee97dd4322703f",
+    "agent/helpers.py": "a288c65a3673e02b243283ad058b0535faa9797ea4f392c40df80a3b2426a5fb",
+    "agent/replay_memory.py": "eedacd92a8d9aac392286d82db8e2f0f56802357bdc44672cea03b653a4f9a33",
+    "main.py": "e44d038a76d3356e759956d8f64a6ec19b409d34812911764d09ee8306cc8156",
+    "LICENSE": "91af01934e51aceb2a1a888075caf4c9ef3d781f2e9a72f8b20c72974de3991d"
+  }
+}

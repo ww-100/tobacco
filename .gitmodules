@@ -1,0 +1,3 @@
+[submodule "vendor/qvpo_official"]
+	path = vendor/qvpo_official
+	url = https://github.com/wadx2019/qvpo.git

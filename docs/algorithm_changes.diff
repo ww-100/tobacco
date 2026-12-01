@@ -1,0 +1,141 @@
+--- vendor\qvpo_official\agent\qvpo.py
++++ src\qvpo\_core.py
+@@ -1,12 +1,14 @@
++# Adapted from wadx2019/qvpo, commit 7f9d9b31274014f6c6d409371874e79733bee26e.
++# MIT License; Copyright (c) 2024 Irvine. See LICENSE and docs/provenance.md.
+ import copy
+ import numpy as np
+ import torch
+ import torch.nn as nn
+ import torch.nn.functional as F
+ 
+-from agent.model import Critic, CriticQR
+-from agent.diffusion import Diffusion
+-from agent.helpers import quantile_huber_loss
++from .networks import Critic, CriticQR
++from .diffusion import Diffusion
++from .helpers import quantile_huber_loss
+ import os
+ 
+ 
+@@ -24,7 +26,7 @@
+         if self.policy_type == 'Diffusion':
+             self.actor = Diffusion(state_dim=state_dim, action_dim=action_dim, noise_ratio=args.noise_ratio,
+                                    beta_schedule=args.beta_schedule, n_timesteps=args.n_timesteps, behavior_sample=args.behavior_sample,
+-                                   eval_sample=args.eval_sample, deterministic=args.deterministic).to(device)
++                                   eval_sample=args.eval_sample, deterministic=args.deterministic, hidden_size=args.actor_hidden_dim, time_dim=args.time_dim).to(device)
+             sampling_precision = getattr(args, 'sampling_precision', 'float16')
+             self.actor.sampling_dtype = (
+                 torch.float16 if sampling_precision == 'float16' else None
+@@ -86,11 +88,11 @@
+ 
+         if self.critic_type == 'quantile':
+             self.critic = CriticQR(
+-                state_dim, action_dim, n_quantiles=self.n_quantiles,
++                state_dim, action_dim, hidden_dim=args.critic_hidden_dim, n_quantiles=self.n_quantiles,
+                 n_nets=self.n_nets
+             ).to(device)
+         elif self.critic_type == 'double':
+-            self.critic = Critic(state_dim, action_dim).to(device)
++            self.critic = Critic(state_dim, action_dim, hidden_dim=args.critic_hidden_dim).to(device)
+         else:
+             raise ValueError("critic_type must be 'quantile' or 'double'")
+         self.critic_target = copy.deepcopy(self.critic)
+@@ -237,7 +239,7 @@
+             ).transpose(0, 1)
+             q = q.view(train_sample, raw_batch_size, 1).transpose(0, 1)
+             mean = q.mean()
+-            std = q.std()
++            std = q.std() if q.numel() > 1 else torch.zeros_like(mean)
+             v = q.mean(dim=1, keepdim=True)
+             if chosen == 1:
+                 selected_q, indices = torch.max(q, dim=1, keepdim=True)
+@@ -270,7 +272,7 @@
+                 elif self.q_transform == 'qexpn':
+                     weights = torch.exp(
+                         self.beta * ((selected_q - next_running_q_mean)
+-                                     / next_running_q_std).clamp(-8.0, 8.0)
++                                     / next_running_q_std.clamp_min(1e-8)).clamp(-8.0, 8.0)
+                     )
+                 elif self.q_transform == 'qcut':
+                     weights = selected_q.clamp_min(self.cut)
+@@ -476,6 +478,10 @@
+                     )
+ 
+             self.step += 1
++            self.last_metrics = {'critic_loss': float(critic_loss.detach()),
++                                 'actor_loss': float(actor_loss.detach()) if t % self.policy_freq == 0 else None,
++                                 'entropy_alpha': self.entropy_alpha,
++                                 'updates': self.step}
+ 
+     def save_model(self, dir, id=None):
+         os.makedirs(dir, exist_ok=True)
+--- vendor\qvpo_official\agent\diffusion.py
++++ src\qvpo\diffusion.py
+@@ -1,3 +1,5 @@
++# Adapted from wadx2019/qvpo, commit 7f9d9b31274014f6c6d409371874e79733bee26e.
++# MIT License; Copyright (c) 2024 Irvine. See LICENSE and docs/provenance.md.
+ import copy
+ import numpy as np
+ import torch
+@@ -5,25 +7,25 @@
+ import torch.nn.functional as F
+ import math
+ 
+-from agent.helpers import (cosine_beta_schedule,
++from .helpers import (cosine_beta_schedule,
+                             linear_beta_schedule,
+                             vp_beta_schedule,
+                             extract,
+                             Losses)
+ 
+-from agent.model import Model
++from .networks import Model
+ 
+ 
+ class Diffusion(nn.Module):
+     def __init__(self, state_dim, action_dim, noise_ratio,
+                  beta_schedule='vp', n_timesteps=1000,
+                  loss_type='l2', clip_denoised=True, predict_epsilon=True,
+-                 behavior_sample=16, eval_sample=512, deterministic=False):
++                 behavior_sample=16, eval_sample=512, deterministic=False, hidden_size=256, time_dim=32):
+         super(Diffusion, self).__init__()
+ 
+         self.state_dim = state_dim
+         self.action_dim = action_dim
+-        self.model = Model(state_dim, action_dim)
++        self.model = Model(state_dim, action_dim, hidden_size=hidden_size, time_dim=time_dim)
+         self._compiled_model_forward = None
+         self._compiled_sample_step = None
+         self._compiled_sample_loop = None
+--- vendor\qvpo_official\agent\model.py
++++ src\qvpo\networks.py
+@@ -1,9 +1,11 @@
++# Adapted from wadx2019/qvpo, commit 7f9d9b31274014f6c6d409371874e79733bee26e.
++# MIT License; Copyright (c) 2024 Irvine. See LICENSE and docs/provenance.md.
+ import numpy as np
+ import torch
+ import torch.nn as nn
+ import torch.nn.functional as F
+ 
+-from agent.helpers import SinusoidalPosEmb, init_weights
++from .helpers import SinusoidalPosEmb, init_weights
+ 
+ def weighted_mse_loss(input, target, weight):
+     return torch.sum(weight * (input - target) ** 2)
+--- vendor\qvpo_official\agent\helpers.py
++++ src\qvpo\helpers.py
+@@ -1,3 +1,5 @@
++# Adapted from wadx2019/qvpo, commit 7f9d9b31274014f6c6d409371874e79733bee26e.
++# MIT License; Copyright (c) 2024 Irvine. See LICENSE and docs/provenance.md.
+ import math
+ import time
+ import numpy as np
+--- vendor\qvpo_official\agent\q_transform.py
++++ src\qvpo\q_transform.py
+@@ -1,3 +1,5 @@
++# Adapted from wadx2019/qvpo, commit 7f9d9b31274014f6c6d409371874e79733bee26e.
++# MIT License; Copyright (c) 2024 Irvine. See LICENSE and docs/provenance.md.
+ import torch
+ from torch import nn
+ 

@@ -1,0 +1,16 @@
+{
+  "seed": 0,
+  "actor_hidden_dim": 32,
+  "critic_hidden_dim": 32,
+  "time_dim": 8,
+  "n_timesteps": 4,
+  "train_sample": 8,
+  "behavior_sample": 4,
+  "target_sample": 4,
+  "eval_sample": 8,
+  "n_nets": 5,
+  "n_quantiles": 25,
+  "top_quantiles_to_drop_per_net": 2,
+  "batch_size": 16,
+  "total_steps": 400
+}

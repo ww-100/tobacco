@@ -1,0 +1,14 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="QVPO Toy Debug" type="PythonConfigurationType" factoryName="Python">
+    <module name="QVPO" />
+    <option name="IS_MODULE_SDK" value="true" />
+    <option name="WORKING_DIRECTORY" value="$PROJECT_DIR$" />
+    <option name="PARENT_ENVS" value="true" />
+    <option name="ADD_CONTENT_ROOTS" value="true" />
+    <option name="ADD_SOURCE_ROOTS" value="true" />
+    <option name="MODULE_MODE" value="true" />
+    <option name="SCRIPT_NAME" value="examples.train_toy" />
+    <option name="PARAMETERS" value="--config configs/toy.json --device cpu --stop-at 41 --output outputs/toy_debug_41" />
+    <method v="2" />
+  </configuration>
+</component>
